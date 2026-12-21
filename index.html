@@ -25,7 +25,7 @@ nav{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:
 nav button{width:auto;flex:1;margin:0;padding:10px 5px;background:transparent;color:var(--muted);font-size:12px}nav button.active{background:var(--soft);color:var(--accent)}
 .view{display:none}.view.active{display:block}.pill{display:inline-block;background:var(--soft);color:var(--accent);border-radius:20px;padding:5px 9px;font-size:11px}
 .note{font-size:12px;color:var(--muted);line-height:1.6}.entry{border-top:1px solid var(--line);padding:12px 0}.entry:first-child{border:0}.entry strong{font-size:13px}.entry p{font-size:13px;white-space:pre-wrap;margin:5px 0;color:var(--muted)}
-</style>
+.danger{background:#fff;color:#a62929;border:1px solid #e6b9b9}</style>
 </head>
 <body>
 <header><small>YOUR PERSONAL ACCOUNTABILITY SPACE</small><h1>RE:START</h1><p>言葉ではなく、毎日の行動を積み重ねる。</p></header>
@@ -38,7 +38,7 @@ nav button{width:auto;flex:1;margin:0;padding:10px 5px;background:transparent;co
 </section>
 <section id="record" class="view">
 <div class="date">DAILY REVIEW</div>
-<div class="card"><h2>今日の振り返り</h2><p class="sub">事実を具体的に。言い訳ではなく、原因と次の行動を書く。</p>
+<div class="card"><h2 id="recordTitle">今日の振り返り</h2><p class="sub">事実を具体的に。言い訳ではなく、原因と次の行動を書く。</p>
 <label>今日、自分で決めていたこと・実行結果</label><textarea id="plans" placeholder="決めていたこと／できたかどうか"></textarea>
 <label>嘘や隠し事をしなかった？</label><select id="honesty"><option value="">選択してください</option><option value="yes">しなかった</option><option value="no">した・言えなかったことがある</option><option value="unsure">判断できない</option></select>
 <label>相手への誠実さを自分の基準で守れた？</label><select id="respect"><option value="">選択してください</option><option value="yes">守れた</option><option value="no">守れなかった</option><option value="unsure">判断できない</option></select>
@@ -47,7 +47,7 @@ nav button{width:auto;flex:1;margin:0;padding:10px 5px;background:transparent;co
 <div class="row"><button class="secondary" onclick="clearForm()">クリア</button><button onclick="save()">記録を保存</button></div>
 <p class="note">記録はこの端末のブラウザ内に保存されます。ブラウザのデータを消すと記録も消えるため、定期的にエクスポートしてください。</p></div>
 </section>
-<section id="history" class="view"><div class="date">YOUR RECORDS</div><div class="card"><h2>これまでの記録</h2><div id="entries"><p class="note">まだ記録はありません。</p></div><button class="secondary" onclick="exportData()">記録をエクスポート</button></div></section>
+<section id="history" class="view"><div class="date">YOUR RECORDS</div><div class="card"><h2>これまでの記録</h2><div id="entries"><p class="note">まだ記録はありません。</p></div><button class="secondary" onclick="exportData()">記録をエクスポート</button><button class="danger" id="deleteAll" onclick="deleteAllRecords()">すべての記録を削除</button></div></section>
 <section id="settings" class="view"><div class="date">SETTINGS</div><div class="card"><h2>リマインダー</h2><label>振り返りの目安時刻</label><input id="remind" type="time" value="19:00"><button onclick="saveReminder()">時刻を保存</button><p class="note">この試作版はアプリを開いている間に時刻を確認します。アプリを閉じていても毎日通知するには、公開環境とプッシュ通知用サーバーの追加設定が必要です。iPhoneではホーム画面に追加したWebアプリで通知許可が必要です。</p></div><div class="card"><h2>このアプリの考え方</h2><p class="note">この記録は誰かに監視してもらうためではなく、自分の行動を自分で引き受けるためのもの。記録の数より、翌日に実際の行動を変えられたかを大切にする。</p></div></section>
 </main>
 <nav><button class="active" data-view="home" onclick="show('home')">ホーム</button><button data-view="record" onclick="show('record')">振り返り</button><button data-view="history" onclick="show('history')">記録</button><button data-view="settings" onclick="show('settings')">設定</button></nav>
@@ -56,14 +56,19 @@ const $=id=>document.getElementById(id), key='restart_records_v1';
 let records=JSON.parse(localStorage.getItem(key)||'{}');
 const dateKey=()=>new Date().toLocaleDateString('sv-SE');
 $('today').textContent=new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
-function show(v){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$(v).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.view===v));if(v==='history')renderHistory();if(v==='home')stats();}
-function save(){const d={plans:$('plans').value,honesty:$('honesty').value,respect:$('respect').value,avoid:$('avoid').value,tomorrow:$('tomorrow').value,savedAt:new Date().toISOString()};if(!d.plans&&!d.honesty&&!d.respect&&!d.avoid&&!d.tomorrow){alert('何か一つ記録してみよう。');return}records[dateKey()]=d;localStorage.setItem(key,JSON.stringify(records));alert('今日の記録を保存したよ。明日は決めた行動を実行しよう。');clearForm();stats();show('home')}
-function clearForm(){['plans','honesty','respect','avoid','tomorrow'].forEach(id=>$(id).value='')}
+function show(v){document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));$(v).classList.add('active');document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x.dataset.view===v));if(v!=='record'&&editingDate)clearForm();if(v==='history')renderHistory();if(v==='home')stats();}
+let editingDate=null;
+function save(){const d={plans:$('plans').value,honesty:$('honesty').value,respect:$('respect').value,avoid:$('avoid').value,tomorrow:$('tomorrow').value,savedAt:new Date().toISOString()};if(!d.plans&&!d.honesty&&!d.respect&&!d.avoid&&!d.tomorrow){alert('何か一つ記録してみよう。');return}records[editingDate||dateKey()]=d;localStorage.setItem(key,JSON.stringify(records));alert(editingDate?'記録を更新したよ。':'今日の記録を保存したよ。明日は決めた行動を実行しよう。');clearForm();stats();show('home')}
+function clearForm(){editingDate=null;$('recordTitle').textContent='今日の振り返り';['plans','honesty','respect','avoid','tomorrow'].forEach(id=>$(id).value='')}
 function stats(){let vals=Object.entries(records).filter(([k])=>{let diff=(new Date(dateKey())-new Date(k))/86400000;return diff>=0&&diff<7}).map(x=>x[1]);$('days').textContent=vals.length+'日';$('kept').textContent=vals.filter(x=>x.plans&&x.plans.trim()).length+'日';$('honest').textContent=vals.filter(x=>x.honesty==='yes').length+'日'}
-function renderHistory(){let arr=Object.entries(records).sort((a,b)=>b[0].localeCompare(a[0]));$('entries').innerHTML=arr.length?arr.map(([d,x])=>`<div class="entry"><strong>${d}</strong><p>決めたこと：${esc(x.plans||'未記入')}</p><p>正直さ：${esc(x.honesty||'未回答')} ／ 誠実さ：${esc(x.respect||'未回答')}</p><p>回避したこと：${esc(x.avoid||'なし・未記入')}</p><p>明日の行動：${esc(x.tomorrow||'未記入')}</p></div>`).join(''):'<p class="note">まだ記録はありません。</p>'}
+function renderHistory(){let arr=Object.entries(records).sort((a,b)=>b[0].localeCompare(a[0]));$('entries').innerHTML=arr.length?arr.map(([d,x])=>`<div class="entry"><strong>${d}</strong><p>決めたこと：${esc(x.plans||'未記入')}</p><p>正直さ：${esc(x.honesty||'未回答')} ／ 誠実さ：${esc(x.respect||'未回答')}</p><p>回避したこと：${esc(x.avoid||'なし・未記入')}</p><p>明日の行動：${esc(x.tomorrow||'未記入')}</p><div class="row"><button class="secondary" data-date="${esc(d)}" onclick="editRecord(this.dataset.date)">編集</button><button class="danger" data-date="${esc(d)}" onclick="deleteRecord(this.dataset.date)">削除</button></div></div>`).join(''):'<p class="note">まだ記録はありません。</p>'}
+function editRecord(d){if(!Object.hasOwn(records,d))return;editingDate=d;for(const id of ['plans','honesty','respect','avoid','tomorrow'])$(id).value=records[d][id]||'';$('recordTitle').textContent=d+' の振り返りを編集';show('record')}
+function deleteRecord(d){if(!Object.hasOwn(records,d)||!confirm(d+' の記録を削除しますか？'))return;delete records[d];localStorage.setItem(key,JSON.stringify(records));stats();renderHistory()}
+function deleteAllRecords(){if(!Object.keys(records).length)return;if(!confirm('すべての記録を削除しますか？ 元に戻せません。'))return;records={};localStorage.setItem(key,JSON.stringify(records));stats();renderHistory()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function exportData(){let blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='restart-records.json';a.click();URL.revokeObjectURL(a.href)}
 function saveReminder(){localStorage.setItem('restart_reminder',$('remind').value);alert('目安時刻を保存したよ。閉じている間の通知は、公開版でプッシュ通知を設定する必要があるよ。')}
+$('remind').value=localStorage.getItem('restart_reminder')||'19:00';
 stats();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
